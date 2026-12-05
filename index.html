@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<meta name="description" content="GameVault finds PC game giveaways and opens official claim pages.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>GameVault</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1020;color:#eef2ff}
+*{box-sizing:border-box}body{margin:0 auto;max-width:850px;padding:20px}
+header{display:flex;align-items:center;gap:12px;margin:12px 0 22px}
+.logo{font-size:30px;background:#1e293b;padding:10px;border-radius:14px}
+h1{font-size:24px;margin:0}p{color:#aab5ca;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+button,.link{border:0;border-radius:10px;padding:11px 14px;background:#7c3aed;color:white;font-weight:650;text-decoration:none;cursor:pointer}
+button.secondary{background:#263247;color:#eef2ff}
+#status{padding:12px;background:#172033;border-radius:10px;color:#cbd5e1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px;margin-top:16px}
+.card{background:#151e31;border:1px solid #29364d;border-radius:14px;padding:14px}
+.card img{width:100%;height:135px;object-fit:cover;border-radius:9px;background:#263247}
+.card h2{font-size:17px;margin:11px 0 6px}
+.meta{font-size:12px;color:#aab5ca;margin:6px 0}
+.card p{font-size:14px}
+.card a{display:inline-block;margin-top:7px}
+.notice{font-size:13px;border-left:3px solid #f59e0b;padding:10px 12px;background:#241f17;border-radius:6px;color:#f6dfb3}
+footer{margin:30px 0;color:#8b98ad;font-size:12px}
+</style>
+</head>
+<body>
+<header><div class="logo">🎮</div><div><h1>GameVault</h1><p style="margin:3px 0">PC giveaways, collected in one place.</p></div></header>
+<div class="notice">Discovery only: this Android web app does not sign in, claim games, or run continuously in the background. Always claim on the official store page.</div>
+<div class="actions">
+<button id="refresh">Find free games</button>
+<button class="secondary" id="notify">Enable notifications</button>
+<button class="secondary" id="install" hidden>Install GameVault</button>
+</div>
+<div id="status" role="status">Ready. Tap “Find free games” to check current PC giveaways.</div>
+<div id="games" class="grid"></div>
+<footer>Giveaway listings are supplied by GamerPower. Availability and eligibility can change; check the official store page before claiming. GameVault never asks for your store password or payment details.</footer>
+<script>
+const statusEl=document.querySelector('#status'), gamesEl=document.querySelector('#games');
+document.querySelector('#refresh').addEventListener('click',loadGames);
+document.querySelector('#notify').addEventListener('click',async()=>{
+  if(!('Notification' in window)){statusEl.textContent='Notifications are not supported by this browser.';return;}
+  const p=await Notification.requestPermission();
+  statusEl.textContent=p==='granted'?'Notifications enabled for this site. Android may still limit background delivery.':'Notification permission was not granted.';
+});
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;document.querySelector('#install').hidden=false;});
+document.querySelector('#install').addEventListener('click',async()=>{
+ if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;
+});
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadGames(){
+ statusEl.textContent='Checking the giveaway feed…';gamesEl.innerHTML='';
+ try{
+  const res=await fetch('https://www.gamerpower.com/api/giveaways?platform=pc');
+  if(!res.ok)throw new Error('Giveaway service returned HTTP '+res.status);
+  const data=await res.json();
+  if(!Array.isArray(data)||!data.length){statusEl.textContent='No current PC giveaways were returned. Try again later.';return;}
+  const rows=data.filter(x=>x.worth==='N/A'||!x.worth||Number(String(x.worth).replace(/[^0-9.]/g,''))>=0);
+  statusEl.textContent=`Found ${rows.length} PC giveaway listing(s). Check each store page for eligibility and deadlines.`;
+  gamesEl.innerHTML=rows.map(g=>{
+    const title=esc(g.title),store=esc(g.platforms||'PC'),end=esc(g.end_date||'Not specified');
+    const img=g.thumbnail?`<img src="${esc(g.thumbnail)}" alt="">`:'';
+    const url=/^https:\/\/(www\.)?gamerpower\.com\//i.test(g.open_giveaway_url||'')?g.open_giveaway_url:'#';
+    return `<article class="card">${img}<h2>${title}</h2><div class="meta">${store} · Ends: ${end}</div><p>${esc((g.description||'Giveaway details unavailable.').slice(0,220))}</p><a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View giveaway</a></article>`;
+  }).join('');
+ }catch(e){statusEl.textContent='Could not load giveaways. Check your connection and try again. Details: '+e.message;}
+}
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
